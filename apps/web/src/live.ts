@@ -198,15 +198,32 @@ export function currentAcademicTerm(now = new Date()): string {
   return `Summer ${year}`;
 }
 
+function queryTerm(query: string, kind: ReturnType<typeof detectSearch>['kind'], parentRunId?: string): string | null {
+  const terms = new Set<string>();
+  for (const match of query.matchAll(/\b(?:(fall|autumn|winter|summer)\s+((?:19|20)\d{2})|((?:19|20)\d{2})\s+(fall|autumn|winter|summer))\b/gi)) {
+    const year = match[2] ?? match[3];
+    const season = (match[1] ?? match[4]!).toLowerCase();
+    const label = season === 'autumn' ? 'Fall' : season[0]!.toUpperCase() + season.slice(1);
+    terms.add(`${label} ${year}`);
+  }
+  // Scope can carry one term. Multi-term questions keep their full wording.
+  if (terms.size > 0) return terms.size === 1 ? [...terms][0]! : null;
+  if (parentRunId) return null;
+
+  const termDependent = kind === 'exam' || /\b(?:reading week|instructor|professor|teaches|teaching|syllabus|assignment|course schedule|tutorial|lectures?)\b/i.test(query);
+  return termDependent ? currentAcademicTerm() : null;
+}
+
 export function buildQueryInput(question: string, parentRunId?: string, institution: Institution = 'uoft') {
-  const plan = detectSearch(question, institution);
+  const query = question.trim().slice(0, 2000);
+  const plan = detectSearch(query, institution);
   const fixture = plan.sourceIds.some((id) => id.startsWith('demo101-'));
   return {
-    query: question.trim().slice(0, 2000),
+    query,
     scope: {
       school: institution === 'waterloo' ? 'University of Waterloo' : 'University of Toronto',
       campus: institution === 'waterloo' ? 'Waterloo' : 'UTSG',
-      term: fixture ? 'Fall 2026' : currentAcademicTerm(),
+      term: fixture ? 'Fall 2026' : queryTerm(query, plan.kind, parentRunId),
       course: plan.course,
       section: null as string | null,
       entity: plan.entity,

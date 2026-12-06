@@ -12,6 +12,22 @@ describe('question routing', () => {
     assert.equal(buildQueryInput('reading week').scope.term, currentAcademicTerm());
   });
 
+  it('uses an explicit academic term instead of the current term', () => {
+    assert.equal(buildQueryInput('Who teaches CSC148 in Winter 2027?').scope.term, 'Winter 2027');
+    assert.equal(buildQueryInput('Who teaches CSC148 in autumn 2028?').scope.term, 'Fall 2028');
+    assert.equal(buildQueryInput('Who teaches CSC148 in 2027 WINTER?').scope.term, 'Winter 2027');
+  });
+
+  it('lets the server inherit the term for follow-ups without an explicit term', () => {
+    assert.equal(buildQueryInput('Who teaches it?', 'parent-run').scope.term, null);
+    assert.equal(buildQueryInput('What about Fall 2027?', 'parent-run').scope.term, 'Fall 2027');
+  });
+
+  it('does not impose the current term on general facts', () => {
+    assert.equal(buildQueryInput('What is the Soldiers’ Tower carillon?').scope.term, null);
+    assert.equal(buildQueryInput('What are the prerequisites for CSC148?').scope.term, null);
+  });
+
   it('sends two calendars for a CSC207 course question', () => {
     assert.equal(classifyQuestion('What are the prerequisites for CSC207H1?'), 'course');
     const input = buildQueryInput('What are the prerequisites for CSC207H1?');
