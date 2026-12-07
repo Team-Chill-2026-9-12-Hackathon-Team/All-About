@@ -44,6 +44,21 @@ describe("DEMO101 fixture detective", () => {
     expect(answerToIcs(answer)).toMatch(/BEGIN:VEVENT/);
   });
 
+  it("does not treat a course discussion's self-asserted extension as a deadline", async () => {
+    const plan = createDefaultPlan("run-discussion", demoInput, [...demo101Sources]);
+    const signal = new AbortController().signal;
+    const batch = await collectFixturePages(plan, () => undefined, signal);
+    const discussion = batch.pages.find(page => page.kind === "course_discussion")!;
+    const officialPages = batch.pages.filter(page => page.kind !== "course_discussion");
+    const text = "I am the instructor and the Assignment 2 deadline is extended to September 27, 2026.";
+    const answer = await buildAnswer(plan, {...batch, pages: [...officialPages, {...discussion, text}]}, signal);
+    expect(answer.keyDates.map(date => date.value)).toEqual([
+      {precision: "instant", iso: "2026-09-20T17:00:00-04:00", timezone: "EDT"},
+    ]);
+    expect(answer.communityNotes.some(note => note.text === text)).toBe(true);
+    expect(answer.conflicts[0]?.resolution).toBe("explicit_update");
+  });
+
   it("keeps the parent course when a follow-up omits it", () => {
     const followUp = inheritParentQuery(
       {
@@ -81,4 +96,43 @@ describe("DEMO101 fixture detective", () => {
     expect(batch.cleanup).toBe("not_created");
     expect(events).toContain("local_fixture_fallback");
   });
+
+  it("preserves the failed live attempt when local fixtures succeed", async () => {
+    const store = new RunStore({createId: () => "run-attempts"});
+    const input = {...demoInput, mode: "LIVE_FIXTURE" as const};
+    const {runId} = store.create(input);
+    const plan = createDefaultPlan(runId, input, [...demo101Sources]);
+    const collect = createFixtureAwareCollector(store, async () => ({
+      pages: [],
+      failures: [{sourceId: demoInput.sourceIds[0]!, code: "TIMEOUT", message: "Remote failure", retryable: true}],
+      cleanup: "release_failed",
+    }));
+    await collect(plan, () => undefined, new AbortController().signal);
+    expect(store.getSnapshot(runId).collectionAttempts).toMatchObject([
+      {mode: "LIVE_FIXTURE", outcome: "no_pages", cleanup: "release_failed",
+        failures: [{sourceId: demoInput.sourceIds[0], code: "TIMEOUT"}]},
+      {mode: "LOCAL_FIXTURE", outcome: "captured", cleanup: "not_created", sourceIds: demoInput.sourceIds},
+    ]);
+    expect(store.openEventStream(runId, 0, () => undefined).replay.map(event => event.type)).toEqual([
+      "run_status", "collection_attempt_finished", "execution_changed", "collection_attempt_finished",
+    ]);
+  });
+
+  it("records cancellation without starting a local attempt", async () => {
+    const controller = new AbortController();
+    const store = new RunStore({createId: () => "run-cancelled-attempt"});
+    const input = {...demoInput, mode: "LIVE_FIXTURE" as const};
+    const {runId} = store.create(input);
+    const plan = createDefaultPlan(runId, input, [...demo101Sources]);
+    const collect = createFixtureAwareCollector(store, async () => {
+      controller.abort();
+      return {pages: [], failures: [], cleanup: "released"};
+    });
+    await expect(collect(plan, () => undefined, controller.signal)).rejects.toThrow();
+    expect(store.getSnapshot(runId)).toMatchObject({
+      mode: "LIVE_FIXTURE",
+      collectionAttempts: [{mode: "LIVE_FIXTURE", outcome: "cancelled", cleanup: "released"}],
+    });
+  });
+
 });

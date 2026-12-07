@@ -65,26 +65,54 @@ export function createFixtureAwareCollector(
   collectLive: (plan: QueryPlan, emit: BrowserEmitter, signal: AbortSignal) => Promise<BrowserBatch>,
 ): CollectPages {
   return async (plan, emit, signal) => {
-      if (shouldCollectFixtures(plan)) return collectFixturePages(plan, emit, signal);
-      if (plan.input.mode !== "LIVE_FIXTURE") {
-        return collectLive(plan, emit, signal);
-      }
-      try {
-        const live = await collectLive(plan, emit, signal);
-        if (live.pages.length > 0) return live;
-      } catch (error) {
-        if (signal.aborted) throw error;
-      }
-      const localPlan = {
-        ...plan,
-        input: {...plan.input, mode: "LOCAL_FIXTURE" as const},
-      };
-      runStore.setMode(plan.runId, "LOCAL_FIXTURE");
-      Object.assign(plan, localPlan);
-      const first = plan.targets[0];
-      if (first) emit({ type: "step", sourceId: first.id, action: "local_fixture_fallback" });
-      return collectFixturePages(localPlan, emit, signal);
+    if (shouldCollectFixtures(plan)) {
+      return recordCollection(runStore, collectFixturePages, plan, emit, signal);
+    }
+    if (plan.input.mode !== "LIVE_FIXTURE") {
+      return recordCollection(runStore, collectLive, plan, emit, signal);
+    }
+    try {
+      const live = await recordCollection(runStore, collectLive, plan, emit, signal);
+      signal.throwIfAborted();
+      if (live.pages.length > 0) return live;
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+    const localPlan: QueryPlan = {...plan, input: {...plan.input, mode: "LOCAL_FIXTURE"}};
+    runStore.setMode(plan.runId, "LOCAL_FIXTURE");
+    plan.input = localPlan.input;
+    const first = plan.targets[0];
+    if (first) emit({ type: "step", sourceId: first.id, action: "local_fixture_fallback" });
+    return recordCollection(runStore, collectFixturePages, localPlan, emit, signal);
   };
+}
+
+async function recordCollection(
+  runStore: RunStore,
+  collect: CollectPages,
+  plan: QueryPlan,
+  emit: BrowserEmitter,
+  signal: AbortSignal,
+): Promise<BrowserBatch> {
+  const startedAt = new Date().toISOString();
+  let batch: BrowserBatch | undefined;
+  try {
+    batch = await collect(plan, emit, signal);
+    return batch;
+  } finally {
+    const outcome = signal.aborted ? "cancelled"
+      : batch ? (batch.pages.length > 0 ? "captured" : "no_pages")
+      : "collector_error";
+    runStore.appendEvent(plan.runId, "collection_attempt_finished", {
+      mode: plan.input.mode,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      outcome,
+      sourceIds: [...new Set(batch?.pages.map(page => page.sourceId) ?? [])],
+      failures: batch?.failures.map(({sourceId, code}) => ({sourceId, code})) ?? [],
+      cleanup: batch?.cleanup ?? null,
+    });
+  }
 }
 
 function createConfiguredOpenAiPlanner(options: RuntimeOptions): RunPlanner {

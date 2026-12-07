@@ -142,8 +142,11 @@ export class RunStore {
     const clarificationEvent = record.status === "needs_input"
       ? [...record.events].reverse().find((event) => event.type === "clarification_needed")
       : undefined;
+    const collectionAttempts = record.events.flatMap((event) =>
+      event.type === "collection_attempt_finished" ? [structuredClone(event.payload)] : []);
     return {
       runId: record.runId,
+      ...(collectionAttempts.length > 0 ? { collectionAttempts } : {}),
       mode: record.input.mode,
       executionKind: executionKindForMode(record.input.mode),
       status: record.status,
@@ -261,7 +264,7 @@ export class RunStore {
       this.#listeners.set(runId, listeners);
     }
 
-    const viewerClosed = record.events.some((event) => event.type === "viewer_closed");
+    const viewerClosed = record.events.some((event) => event.type === "viewer_closed" || event.type === "execution_changed");
     const replay = record.events
       .slice(afterSeq)
       .filter((event) => !viewerClosed || event.type !== "viewer_ready");
@@ -313,7 +316,7 @@ function liveViewerUrl(record: RunRecord): string | null {
     if (event.type === "viewer_ready") {
       viewerUrl = event.payload.viewerUrl;
     }
-    if (event.type === "viewer_closed") {
+    if (event.type === "viewer_closed" || event.type === "execution_changed") {
       viewerUrl = null;
     }
   }

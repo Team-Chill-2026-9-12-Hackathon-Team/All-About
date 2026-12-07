@@ -261,6 +261,16 @@ export const CreateRunResponseSchema = z.strictObject({
   status: z.literal("queued"),
 });
 
+export const CollectionAttemptSchema = z.strictObject({
+  mode: RunModeSchema,
+  startedAt: isoTimestampSchema,
+  finishedAt: isoTimestampSchema,
+  outcome: z.enum(["captured", "no_pages", "collector_error", "cancelled"]),
+  sourceIds: z.array(identifierSchema),
+  failures: z.array(SourceFailureSchema.pick({sourceId: true, code: true})),
+  cleanup: CleanupStateSchema.nullable(),
+});
+
 export const RunSnapshotSchema = z.strictObject({
   runId: identifierSchema,
   mode: RunModeSchema,
@@ -269,6 +279,7 @@ export const RunSnapshotSchema = z.strictObject({
   answer: AnswerBundleSchema.nullable(),
   lastSeq: z.number().int().nonnegative(),
   cleanup: CleanupStateSchema.nullable(),
+  collectionAttempts: z.array(CollectionAttemptSchema).optional(),
   viewerUrl: z.string().url().nullable(),
   viewerState: ViewerStateSchema,
   clarification: z.strictObject({
@@ -306,6 +317,11 @@ export const EventEnvelopeSchema = z.discriminatedUnion("type", [
     ...eventBaseShape,
     type: z.literal("run_status"),
     payload: z.strictObject({ status: RunStatusSchema }),
+  }),
+  z.strictObject({
+    ...eventBaseShape,
+    type: z.literal("collection_attempt_finished"),
+    payload: CollectionAttemptSchema,
   }),
   z.strictObject({
     ...eventBaseShape,

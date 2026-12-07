@@ -16,6 +16,7 @@ import { VaultDrawer } from './VaultDrawer';
 import './desk.css';
 
 const uoftStarterQuestions = [
+  {label: 'Demo · DEMO101 A2 deadline update', question: 'Did the DEMO101 A2 deadline change?'},
   {label: 'Live · CSC207 prerequisites', question: 'What are the prerequisites for CSC207H1?'},
   {label: 'Live · CS Specialist requirements', question: 'What are the graduation requirements for the U of T Computer Science Specialist?'},
   {label: 'Live · Carillon date, place, access', question: 'When and where is the Labour Day Carillon Recital, and is it free?'},
@@ -778,6 +779,27 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
                     </div>
                   </div>
                 </section>
+                {Boolean(run.collectionAttempts?.length) && (
+                  <details className="collection-attempts">
+                    <summary>How was this verified?</summary>
+                    {run.answer?.scope && (
+                      <p>{[run.answer.scope.school, run.answer.scope.campus, run.answer.scope.course, run.answer.scope.term].filter(Boolean).join(' · ')}</p>
+                    )}
+                    <ol>
+                      {run.collectionAttempts?.map((attempt, index) => (
+                        <li key={`${attempt.mode}-${index}`}>
+                          <strong>{attempt.mode}</strong>
+                          <span> · {attempt.outcome.replaceAll('_', ' ')} · {Math.max(0, Date.parse(attempt.finishedAt) - Date.parse(attempt.startedAt))} ms</span>
+                          <p>Browser cleanup {attempt.cleanup?.replaceAll('_', ' ') ?? 'unconfirmed'}</p>
+                          {attempt.sourceIds.length > 0 && <p>Captured {attempt.sourceIds.join(', ')}</p>}
+                          {attempt.failures.map((failure, failureIndex) => (
+                            <p key={`${failure.sourceId}-${failureIndex}`}>{failure.sourceId} · {failure.code.replaceAll('_', ' ')}</p>
+                          ))}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
                 {live.transportError && <p className="transport-error">{live.transportError}</p>}
                 {run.clarification && (
                   <form className="clarify-box" onSubmit={(e) => { e.preventDefault(); void live.clarify(clarifyText); setClarifyText(''); }}>

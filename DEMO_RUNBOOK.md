@@ -9,7 +9,7 @@ npm run dev
 npm run demo:preflight
 ```
 
-Open `http://127.0.0.1:5174`. The expected preflight is six passing checks: direct health, proxied health, one three-pass LIVE_WEB artifact, and three LIVE_FIXTURE artifacts.
+Open `http://127.0.0.1:5174`. The quick preflight checks isolated backend health and the frontend HTTP response. The offline acceptance test checks the real Fastify API, citation, deadline, and collection receipt across three local fixture runs. Run it with `node node_modules/vitest/vitest.mjs run apps/server/test/app.test.ts`. Use the browser for interactive and live Steel verification.
 
 ## Primary 90-second path
 

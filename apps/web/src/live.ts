@@ -89,6 +89,7 @@ export interface AnswerBundle {
   schemaVersion: string;
   runId: string;
   mode: RunMode;
+  scope?: { school: string | null; campus: string | null; course: string | null; term: string | null };
   summary: AnswerBlock[];
   requirements: AnswerBlock[];
   communityNotes: AnswerBlock[];
@@ -111,6 +112,16 @@ export interface Activity {
   url?: string;
 }
 
+interface CollectionAttempt {
+  mode: RunMode;
+  startedAt: string;
+  finishedAt: string;
+  outcome: 'captured' | 'no_pages' | 'collector_error' | 'cancelled';
+  sourceIds: string[];
+  failures: { sourceId: string; code: string }[];
+  cleanup: 'released' | 'not_created' | 'release_failed' | null;
+}
+
 export interface LiveRun {
   id: string;
   question: string;
@@ -126,6 +137,7 @@ export interface LiveRun {
   lastPage: { title: string; url: string; sourceId: string } | null;
   capturedPages: { title: string; url: string; sourceId: string; screenshotRef?: string }[];
   activities: Activity[];
+  collectionAttempts?: CollectionAttempt[];
   answer: AnswerBundle | null;
   error: { code: string; message: string } | null;
   clarification: { question: string; missingFields: string[] } | null;
@@ -386,6 +398,14 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
       };
 
       switch (env.type) {
+        case 'collection_attempt_finished': {
+          const attempt = env.payload as unknown as CollectionAttempt;
+          const attempts = prev.collectionAttempts ?? [];
+          if (!attempts.some(item => item.mode === attempt.mode && item.startedAt === attempt.startedAt)) {
+            next.collectionAttempts = [...attempts, attempt];
+          }
+          break;
+        }
         case 'execution_changed': {
           next.mode = env.payload.mode as RunMode;
           next.executionKind = env.payload.executionKind as LiveRun['executionKind'];
@@ -518,6 +538,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
           status: RunStatus;
           answer: AnswerBundle | null;
           cleanup: string | null;
+          collectionAttempts?: CollectionAttempt[];
           lastSeq: number;
           viewerUrl?: string | null;
           clarification: LiveRun['clarification'];
@@ -530,6 +551,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
           next.viewerState = snap.viewerState;
           next.status = snap.status;
           next.clarification = snap.clarification;
+          next.collectionAttempts = snap.collectionAttempts ?? [];
           if (snap.viewerState === 'ready' && snap.viewerUrl) {
             next.viewerUrl = snap.viewerUrl;
             next.viewerClosed = false;
@@ -756,6 +778,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
         const snapshot = (await snapshotResponse.json()) as {
           viewerState: LiveRun['viewerState'];
           cleanup: string | null;
+          collectionAttempts?: CollectionAttempt[];
         };
         if (snapshot.cleanup !== null) {
           cleanupConfirmed = true;
@@ -839,6 +862,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
           answer: AnswerBundle | null;
           lastSeq: number;
           cleanup: string | null;
+          collectionAttempts?: CollectionAttempt[];
           clarification: LiveRun['clarification'];
         };
         lastSeqRef.current = snap.lastSeq ?? 0;
@@ -858,6 +882,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
           capturedPages: snap.answer ? pagesFromAnswer(snap.answer) : [],
           activities: snap.answer ? activitiesFromAnswer(snap.answer) : [],
           answer: snap.answer,
+          collectionAttempts: snap.collectionAttempts ?? [],
           error: snap.status === 'failed' && !snap.answer
             ? {
                 code: 'FAILED',
