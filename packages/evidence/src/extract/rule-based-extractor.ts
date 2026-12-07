@@ -75,7 +75,7 @@ export class RuleBasedExtractor implements CandidateExtractor {
       const registered = this.registry[snapshot.sourceId];
       const authority: Authority = registered?.authority ?? (snapshot.kind === "official" ? "institution" : "unknown");
       const authorityBasis = registered?.basis ?? (snapshot.kind === "official" ? "Source is registered as official" : null);
-      const communitySource = snapshot.kind === "community";
+      const communitySource = snapshot.kind !== "official";
       const titleQuote = snapshot.title.trim();
       if (requested(plan, "syllabus") && snapshot.sourceId === "quercus-login") {
         const syllabusQuote = snapshot.text.trim().slice(0, 1200);

@@ -44,6 +44,19 @@ describe('question-grounded web research', () => {
   const answer=await createSemanticAnswer(client([candidate]),'test')(plan,{pages:[{...page,kind:'community'}],failures:[],cleanup:'released'},new AbortController().signal);
   expect(answer.summary).toEqual([]);expect(answer.communityNotes).toHaveLength(1);expect(answer.evidence[0]?.authority).toBe('unknown');expect(answer.unknowns.length).toBeGreaterThan(0);
  });
+ it.each([
+  ['student opinion on a university page', 'official', 'public', true],
+  ['unverified author in an authenticated portal', 'official', 'authorized', false],
+  ['course discussion on the same platform', 'course_discussion', 'authorized', false],
+ ] as const)('keeps %s outside institutional evidence', async (_name, kind, access, opinion) => {
+  const scopedPlan = {...plan, targets: plan.targets.map(target => ({...target, kind, access}))};
+  const answer = await createSemanticAnswer(client([{...candidate, opinion}]), 'test')(
+   scopedPlan, {pages: [{...page, kind}], failures: [], cleanup: 'released'}, new AbortController().signal,
+  );
+  expect(answer.summary).toEqual([]);
+  expect(answer.communityNotes).toHaveLength(1);
+  expect(answer.evidence[0]?.authority).toBe('unknown');
+ });
  it('propagates API failures instead of generating a keyword answer',async()=>{
   const broken={responses:{create:vi.fn().mockRejectedValue(new Error('No credits'))}} as unknown as OpenAI;
   await expect(createWebResearchPlanner(broken,'test')('test',plan.input,[],new AbortController().signal)).rejects.toThrow('No credits');

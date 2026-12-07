@@ -135,13 +135,17 @@ export function createSemanticAnswer(client: OpenAI, model: string) {
       ).flatMap(c => {
         const page = pages.find(p => p.id === c.snapshotId);
         if (!page || !quoteMatchesTerm(c.quote, page, plan.input.scope.term)) return [];
-        const community = page.kind !== 'official';
+        const source = plan.targets.find(target => target.id === page.sourceId);
+        const institutional = page.kind === 'official' && source?.access === 'public' && !c.opinion;
+        const authorityBasis = institutional
+          ? 'Public university source with quoted evidence.'
+          : 'Publisher authority could not be verified for this claim.';
         // Keep the displayed claim identical to the captured source wording. This
         // makes grounding deterministic and prevents a harmless model paraphrase
         // from failing the whole answer at the trust boundary.
-        return [{ snapshotId: c.snapshotId, field: community || c.opinion ? 'community_note' : 'answer', text: c.quote, quote: c.quote,
-          nature: community || c.opinion ? 'opinion' : 'fact', authority: community ? 'unknown' : 'institution',
-          authorityBasis: community ? 'Public community source; not institutional confirmation.' : 'University source, with quoted evidence.' } satisfies ExtractedCandidate];
+        return [{ snapshotId: c.snapshotId, field: institutional ? 'answer' : 'community_note', text: c.quote, quote: c.quote,
+          nature: institutional ? 'fact' : 'opinion', authority: institutional ? 'institution' : 'unknown',
+          authorityBasis } satisfies ExtractedCandidate];
       });
     } });
     const [plan, batch, signal] = args;
