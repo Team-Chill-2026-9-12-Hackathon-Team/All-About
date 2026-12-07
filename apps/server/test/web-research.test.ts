@@ -63,3 +63,25 @@ it('never falls back to fixed pages after a LIVE_WEB planner failure', async () 
   expect(collectPages).not.toHaveBeenCalled();
   expect(store.getSnapshot('quota-test').answer).toBeNull();
 });
+
+describe('academic term evidence', () => {
+ const quote = 'Reading week runs November 2–6.';
+ const claim = {...candidate, quote};
+ const cases = [
+  ['accepts a title that supplies the only term', 'Dates | Fall 2026', quote, true],
+  ['accepts a quote under the matching section header', 'Dates', `Fall 2026\n${quote}\nWinter 2027\nNo schedule posted.`, true],
+  ['rejects a quote under an older section even with a matching title', 'Dates | Fall 2026', `Fall 2025\n${quote}`, false],
+  ['rejects the same quote when it appears under two different terms', 'Dates', `Fall 2026\n${quote}\nFall 2025\n${quote}`, false],
+  ['rejects a quote whose line contradicts the current header', 'Dates', `Fall 2026\nFall 2025: ${quote}`, false],
+  ['rejects a title-only inference when the page contains another term', 'Dates | Fall 2026', `${quote}\nSee Fall 2025 for archived information.`, false],
+  ['rejects a quote with no term evidence', 'Dates', quote, false],
+ ] as const;
+
+ it.each(cases)('%s', async (_name, title, text, accepted) => {
+  const answer = await createSemanticAnswer(client([claim]), 'test')(
+   plan, {pages: [{...page, title, text}], failures: [], cleanup: 'released'}, new AbortController().signal,
+  );
+  expect(answer.summary.map(item => item.text)).toEqual(accepted ? [quote] : []);
+  expect(answer.evidence.map(item => item.quote)).toEqual(accepted ? [quote] : []);
+ });
+});
