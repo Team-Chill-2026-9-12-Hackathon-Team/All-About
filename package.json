@@ -13,7 +13,7 @@
     "dev:server": "npm run dev --workspace @allabout/server",
     "dev:web": "npm --prefix apps/web run dev",
     "check:local": "node scripts/check-local.mjs",
-    "demo:preflight": "node scripts/demo-preflight.mjs",
+    "demo:preflight": "node --import tsx scripts/demo-preflight.mjs",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"

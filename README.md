@@ -6,11 +6,13 @@ AllAbout Campus helps students ask practical course questions—deadlines, requi
 
 Built by Team Chill for the Battle of Schools Hackathon.
 
-## Interface preview
+## Try the deadline demo
 
-### Course Desk and Steel Live Browser
+After [starting the app](#run-locally), open the [one-click demo](http://127.0.0.1:5174/?demo=deadline). No university account, model key or Steel session is required. The server reads three bundled documents for a fictional course and runs the evidence engine on every request.
 
-![AllAbout Campus Course Desk screen](docs/screenshots/course-desk.png)
+The syllabus says September 18. A later instructor announcement extends the deadline to September 20. Click citations 1 and 3 to compare the documents. Citation 5 shows why a student's memory of last year cannot override the announcement. The calendar file includes only the confirmed date. The late penalty stays unknown.
+
+Open **How was this verified?** to see which collection attempts ran and whether a browser session was released. A local answer after a failed Steel attempt retains both receipts. The [demo runbook](DEMO_RUNBOOK.md) separates local checks from archived live results.
 
 ## What it does
 
@@ -48,17 +50,14 @@ Course Desk
 
 ## Run locally
 
-Requirements: Node.js 20+ and npm.
+Tested with Node.js 22.22 and npm 10.
 
-Copy `.env.example` to `.env` and fill `OPENAI_API_KEY`, `OPENAI_MODEL`, and `STEEL_API_KEY`. The credential vault key is created automatically under `.data/` if omitted.
+For live research only, copy `.env.example` to `.env` and fill `OPENAI_API_KEY`, `OPENAI_MODEL`, and `STEEL_API_KEY`. The credential vault key is created automatically under `.data/` if omitted.
 
 ```bash
 git clone https://github.com/Team-Chill-2026-9-12-Hackathon-Team/All-About.git
 cd All-About
-npm install
-
-# install the separately packaged frontend once
-npm --prefix apps/web install
+npm ci
 
 # start the backend and frontend together
 npm run dev
@@ -76,7 +75,7 @@ npm run demo:preflight
 ## Demo notes
 
 - Public calendar/event pages run as `LIVE_WEB`.
-- DEMO101 uses a real Steel session to browse public, explicitly fictional pages (`LIVE_FIXTURE`).
+- The one-click demo uses bundled material (`LOCAL_FIXTURE`). The DEMO101 starter in the regular U of T desk attempts to read public fictional pages through Steel (`LIVE_FIXTURE`).
 - If those network fixtures are unavailable, the server falls back to bundled fictional data and changes the mode to `LOCAL_FIXTURE`.
 - Keychain passwords are encrypted on the server; they are never sent to the language model.
 - Quercus/Piazza still need a saved keychain account, and UTORMFA cannot be completed automatically.
