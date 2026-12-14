@@ -130,7 +130,7 @@ describe("DEMO101 fixture detective", () => {
     });
     await expect(collect(plan, () => undefined, controller.signal)).rejects.toThrow();
     expect(store.getSnapshot(runId)).toMatchObject({
-      mode: "LIVE_FIXTURE",
+      mode: "LIVE_FIXTURE", cleanup: "released", viewerState: "closed",
       collectionAttempts: [{mode: "LIVE_FIXTURE", outcome: "cancelled", cleanup: "released"}],
     });
   });

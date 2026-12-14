@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { createWebResearchPlanner, createSemanticAnswer } from "./web-research.js";
-import { collectPages as collectWithSteel, type CredentialResolver } from "@allabout/browser";
+import { collectPages as collectWithSteel, MissingSteelKeyError, type CredentialResolver } from "@allabout/browser";
 import type {
   BrowserBatch,
   BrowserEmitter,
@@ -96,11 +96,16 @@ async function recordCollection(
 ): Promise<BrowserBatch> {
   const startedAt = new Date().toISOString();
   let batch: BrowserBatch | undefined;
+  let missingKey = false;
   try {
     batch = await collect(plan, emit, signal);
     return batch;
+  } catch (error) {
+    missingKey = error instanceof MissingSteelKeyError;
+    throw error;
   } finally {
     const outcome = signal.aborted ? "cancelled"
+      : missingKey ? "not_configured"
       : batch ? (batch.pages.length > 0 ? "captured" : "no_pages")
       : "collector_error";
     runStore.appendEvent(plan.runId, "collection_attempt_finished", {
@@ -110,7 +115,7 @@ async function recordCollection(
       outcome,
       sourceIds: [...new Set(batch?.pages.map(page => page.sourceId) ?? [])],
       failures: batch?.failures.map(({sourceId, code}) => ({sourceId, code})) ?? [],
-      cleanup: batch?.cleanup ?? null,
+      cleanup: missingKey ? "not_created" : batch?.cleanup ?? null,
     });
   }
 }

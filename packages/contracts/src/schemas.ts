@@ -265,7 +265,7 @@ export const CollectionAttemptSchema = z.strictObject({
   mode: RunModeSchema,
   startedAt: isoTimestampSchema,
   finishedAt: isoTimestampSchema,
-  outcome: z.enum(["captured", "no_pages", "collector_error", "cancelled"]),
+  outcome: z.enum(["captured", "no_pages", "not_configured", "collector_error", "cancelled"]),
   sourceIds: z.array(identifierSchema),
   failures: z.array(SourceFailureSchema.pick({sourceId: true, code: true})),
   cleanup: CleanupStateSchema.nullable(),

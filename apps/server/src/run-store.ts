@@ -138,12 +138,17 @@ export class RunStore {
 
   getSnapshot(runId: string): RunSnapshot {
     const record = this.#require(runId);
-    const viewerUrl = liveViewerUrl(record);
+    const viewerUrl = isTerminalRunStatus(record.status) ? null : liveViewerUrl(record);
     const clarificationEvent = record.status === "needs_input"
       ? [...record.events].reverse().find((event) => event.type === "clarification_needed")
       : undefined;
     const collectionAttempts = record.events.flatMap((event) =>
       event.type === "collection_attempt_finished" ? [structuredClone(event.payload)] : []);
+    // A local fallback only describes its own batch. Preserve the remote
+    // session's receipt (including an unknown result) for the whole run.
+    const remote = collectionAttempts.find(attempt =>
+      attempt.mode === "LIVE_FIXTURE" || attempt.mode === "LIVE_WEB");
+    const cleanup = remote ? remote.cleanup : record.cleanup;
     return {
       runId: record.runId,
       ...(collectionAttempts.length > 0 ? { collectionAttempts } : {}),
@@ -152,9 +157,9 @@ export class RunStore {
       status: record.status,
       answer: record.answer === null ? null : structuredClone(record.answer),
       lastSeq: record.events.length,
-      cleanup: record.cleanup,
+      cleanup,
       viewerUrl,
-      viewerState: viewerStateFor(viewerUrl, record.cleanup),
+      viewerState: viewerStateFor(viewerUrl, cleanup),
       clarification: clarificationEvent?.type === "clarification_needed"
         ? structuredClone(clarificationEvent.payload)
         : null,
@@ -231,11 +236,11 @@ export class RunStore {
     if (record.status !== "cancelling") {
       this.transition(runId, "cancelling");
     }
-    const snapshot = this.transition(runId, "cancelled");
+    this.transition(runId, "cancelled");
     if (record.cleanup === null && !record.events.some((event) => event.type === "viewer_ready")) {
       record.cleanup = "not_created";
     }
-    return { ...snapshot, cleanup: record.cleanup };
+    return this.getSnapshot(runId);
   }
 
   appendEvent<TType extends Exclude<EventType, "run_status" | "answer_ready">>(
@@ -264,7 +269,7 @@ export class RunStore {
       this.#listeners.set(runId, listeners);
     }
 
-    const viewerClosed = record.events.some((event) => event.type === "viewer_closed" || event.type === "execution_changed");
+    const viewerClosed = terminal || record.events.some((event) => event.type === "viewer_closed" || event.type === "execution_changed");
     const replay = record.events
       .slice(afterSeq)
       .filter((event) => !viewerClosed || event.type !== "viewer_ready");

@@ -143,6 +143,23 @@ describe("RunStore", () => {
     expect(store.cancel("run-1")).toMatchObject({ status: "cancelled", lastSeq: 3 });
   });
 
+  it("hides the stale viewer when cancelled before a close event arrives", () => {
+    const store = createStore();
+    store.create(input);
+    store.transition("run-1", "planning");
+    store.transition("run-1", "browsing");
+    store.appendEvent("run-1", "viewer_ready", {
+      viewerUrl: "https://viewer.example.test/session",
+      interactive: false,
+    });
+    expect(store.cancel("run-1")).toMatchObject({
+      status: "cancelled", viewerUrl: null, viewerState: "unavailable", cleanup: null,
+    });
+    expect(store.setCleanup("run-1", "release_failed").viewerState).toBe("cleanup_failed");
+    expect(store.openEventStream("run-1", 0, () => undefined).replay.map(event => event.type))
+      .not.toContain("viewer_ready");
+  });
+
   it("records cleanup after termination and suppresses expired viewer URLs from replay", () => {
     const store = createStore();
     store.create(input);

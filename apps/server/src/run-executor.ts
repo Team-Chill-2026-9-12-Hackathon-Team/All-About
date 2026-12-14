@@ -156,11 +156,12 @@ export class RunExecutor {
       const batch = await this.#withAbort(collection, controller.signal);
       if (!this.#isWritable(runId)) return;
 
+      const { cleanup } = this.#runStore.getSnapshot(runId);
       this.#runStore.appendEvent(runId, "viewer_closed", {
         reason:
-          batch.cleanup === "released"
+          cleanup === "released"
             ? "released"
-            : batch.cleanup === "release_failed"
+            : cleanup === "release_failed"
               ? "failed"
               : "unavailable",
       });

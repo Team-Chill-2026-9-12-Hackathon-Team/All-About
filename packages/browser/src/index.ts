@@ -35,6 +35,12 @@ const FINAL_VIEWER_HOLD_MS = 800;
 const DEFAULT_REDDIT_USER_AGENT =
   'AllAboutCampus/0.1 (read-only RSS; contact: allabout-campus@users.noreply.github.com)';
 
+export class MissingSteelKeyError extends Error {
+  constructor() {
+    super('STEEL_API_KEY is required.');
+  }
+}
+
 export async function collectPages(
   plan: QueryPlan,
   emit: (signal: BrowserSignal) => void,
@@ -54,7 +60,7 @@ export async function collectPages(
   }
 
   const steelAPIKey = process.env.STEEL_API_KEY;
-  if (!steelAPIKey) throw new Error('STEEL_API_KEY is required.');
+  if (!steelAPIKey?.trim()) throw new MissingSteelKeyError();
 
   const timeoutController = new AbortController();
   const timeout = setTimeout(
@@ -68,6 +74,7 @@ export async function collectPages(
     timeout: 25_000,
   });
   let createdSessionId: string | null = null;
+  let setupComplete = false;
   let browser: Browser | undefined;
   let cleanup: BrowserBatch['cleanup'] = 'not_created';
   let stepCount = 0;
@@ -80,9 +87,14 @@ export async function collectPages(
   try {
     // Wait for the create response even if the run is cancelled so we retain
     // the deployment-generated session ID and can release it immediately.
-    const session = await createSessionWithRetry(client, plan, combinedSignal);
+    const { session, profilePath } = await createSessionWithRetry(client, plan, combinedSignal);
     createdSessionId = session.id;
     throwIfAborted(combinedSignal);
+    // Once Steel has allocated a session, a local write failure must never retry creation.
+    if (profilePath && session.profileId) {
+      await saveProfileId(profilePath, session.profileId);
+      throwIfAborted(combinedSignal);
+    }
 
     const viewerUrl = new URL(session.debugUrl);
     viewerUrl.searchParams.set(
@@ -103,6 +115,7 @@ export async function collectPages(
     const firstPage = context.pages()[0] ?? (await context.newPage());
     const targets = plan.targets.slice(0, plan.budget.maxPages);
     const workerPages = await Promise.all(targets.map((_, index) => index === 0 ? firstPage : context.newPage()));
+    setupComplete = true;
 
     await Promise.all(targets.map(async (target, index) => {
       if (combinedSignal.aborted) {
@@ -189,7 +202,7 @@ export async function collectPages(
     }
 
   } catch (error) {
-    if (!combinedSignal.aborted) throw error;
+    if (!combinedSignal.aborted && (setupComplete || !createdSessionId)) throw error;
 
     const resolvedSources = new Set([
       ...pages.map((page) => page.sourceId),
@@ -197,7 +210,17 @@ export async function collectPages(
     ]);
     for (const target of plan.targets.slice(0, plan.budget.maxPages)) {
       if (!resolvedSources.has(target.id)) {
-        addFailure(failures, emit, failureForAbort(target.id, signal, timeoutController));
+        if (combinedSignal.aborted) {
+          addFailure(failures, emit, failureForAbort(target.id, signal, timeoutController));
+        } else {
+          // CDP errors can include the credential-bearing connection URL.
+          addFailure(failures, emit, {
+            sourceId: target.id,
+            code: 'NAVIGATION_FAILED',
+            message: 'Steel allocated a session but browser setup failed.',
+            retryable: true,
+          });
+        }
       }
     }
   } finally {
@@ -387,8 +410,7 @@ async function createSessionWithRetry(
         ...(interactive ? { persistProfile: true } : {}),
         ...(profileId ? { profileId } : {}),
       });
-      if (interactive && session.profileId) await saveProfileId(profilePath, session.profileId);
-      return session;
+      return { session, profilePath: interactive ? profilePath : null };
     } catch (error) {
       lastError = error;
       // A failed or deleted Steel profile must not permanently block sign-in.
@@ -783,6 +805,10 @@ async function releaseSession(client: Steel, sessionId: string): Promise<Browser
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       await client.sessions.release(sessionId, {}, { timeout: 10_000, maxRetries: 0 });
+    } catch {
+      // A lost response may still mean the release succeeded.
+    }
+    try {
       const session = await client.sessions.retrieve(sessionId, { timeout: 10_000, maxRetries: 0 });
       if (session.status === 'released') return 'released';
     } catch {
