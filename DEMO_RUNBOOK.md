@@ -15,21 +15,21 @@ Use `npm run demo:preflight -- --live` to additionally require the three live se
 
 ## One-click reviewer path
 
-1. Open [the local demo](http://127.0.0.1:5174/?demo=deadline) or select **Interactive demo** on the home page. No university login is required.
-2. Show the original and revised deadlines. Click citations 1, 3 and 5 to compare the syllabus, announcement and student discussion. Select **Read full demo document** to inspect the local text.
+1. Open [the local demo](http://127.0.0.1:5174/?demo=deadline) or select **Try the demo** on the home page. No university login is required.
+2. Show the original and revised deadlines. Click **Syllabus**, **Instructor announcement** and **Student discussion** to highlight each passage in context. Select **Open demo document** to inspect the local text.
 3. Show that one PDF is required, the late penalty is unknown and the calendar contains only September 20 at 5 p.m. EDT (21:00 UTC).
 4. Expand **How was this verified?**. This direct route runs one `LOCAL_FIXTURE` collection with no browser session. It is separate from the optional live starter.
 
 ## Optional Steel walkthrough
 
-From [the home page](http://127.0.0.1:5174/), select **Open U of T desk**, then **Skip for now**. Use this path to test the Steel adapter.
+From [the home page](http://127.0.0.1:5174/), select **University of Toronto** in the header, then **Browse questions**. Use this path to test the Steel adapter.
 
-1. Click **Demo · DEMO101 A2 deadline update**.
-2. When the Steel viewer appears, point to `LIVE_FIXTURE` and explain that Steel is visiting public pages with explicitly fictional course content.
-3. If the final result says `LOCAL_FIXTURE`, explain that the result uses the bundled fictional demo data. Open **How was this verified?** to show the live attempt and local collection receipts.
+1. Click **Did the DEMO101 A2 deadline change?**.
+2. If a Steel viewer appears, explain that Steel is visiting public pages with explicitly fictional course content.
+3. If the final result says **Local demo**, explain that the result uses the bundled fictional demo data. Open **How was this verified?** to show the live attempt and local collection receipts.
 4. At the answer, show September 18 → September 20, the instructor update basis, and the late-penalty unknown.
-5. Show the initial syllabus in the Evidence Workspace. Click **View citation 3** and **View citation 5** to switch to the instructor announcement and student discussion. Expand **Original wording** to show all three source excerpts together.
-6. Show the three coverage receipts. For a live run, confirm the viewer was released.
+5. The source reader opens on the instructor announcement. Select **Syllabus** to compare the former date, then **Student discussion** to distinguish opinion from the official update.
+6. Open **How was this verified?** to review the collection attempts. For a live run, confirm the viewer was released.
 
 The archived September 12 live trial took about 22 seconds. Three consecutive runs completed without intervention. On December 14, the live configuration was absent. The local browser run and mocked failure tests do not revalidate those live results.
 
@@ -60,11 +60,11 @@ This is the reference result for the live instructor query. Check that AllAbout'
 
 ## Real-web path
 
-Click **Live · Carillon and Soldiers’ Tower**. Say: “This path browses two current U of T public pages. Both pages contribute supported facts.” The frozen acceptance artifact records three consecutive successful runs with 14 supported facts, one date, two contributing sources, and `cleanup=released`.
+Select **Browse questions** and ask **What is the Soldiers’ Tower carillon?** Discuss only the pages shown in the current run. The frozen acceptance artifact records three consecutive successful runs with 14 supported facts, one date, two contributing sources, and `cleanup=released`.
 
 ## Reset
 
-Click **New task**. If a run is active, the UI waits for backend cancellation and Steel cleanup before clearing it. A server restart also clears the in-memory run store.
+Click **New question**. If a run is active, the UI waits for backend cancellation and Steel cleanup before clearing it. A server restart also clears the in-memory run store.
 
 ## Fallbacks
 

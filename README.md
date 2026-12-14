@@ -10,13 +10,13 @@ Built by Team Chill for the Battle of Schools Hackathon.
 
 After [starting the app](#run-locally), open the [one-click demo](http://127.0.0.1:5174/?demo=deadline). No university account, model key or Steel session is required. The server reads three bundled documents for a fictional course and runs the evidence engine on every request.
 
-The syllabus says September 18. A later instructor announcement extends the deadline to September 20. Click citations 1 and 3 to compare the documents. Citation 5 shows why a student's memory of last year cannot override the announcement. The calendar file includes only the confirmed date. The late penalty stays unknown.
+The syllabus says September 18. A later instructor announcement extends the deadline to September 20. Click **Syllabus** and **Instructor announcement** to compare the documents. Open **Student discussion** for the separate account of last year. The calendar file includes only the confirmed date. The late penalty stays unknown.
 
 Open **How was this verified?** to see which collection attempts ran and whether a browser session was released. A local answer after a failed Steel attempt retains both receipts. The [demo runbook](DEMO_RUNBOOK.md) separates local checks from archived live results.
 
 ## What it does
 
-- **Course Desk** — ask a campus question and receive a cited answer.
+- **Course Desk** — ask directly on the home page, change university from the header or explore sample questions.
 - **Steel live browser** — watch allowlisted pages open in a read-only Steel session.
 - **Coverage receipt** — see which sites were readable, login-walled, or skipped.
 - **History** — reopen prior questions from this browser (does not start a new Steel session).
@@ -75,7 +75,7 @@ npm run demo:preflight
 ## Demo notes
 
 - Public calendar/event pages run as `LIVE_WEB`.
-- The one-click demo uses bundled material (`LOCAL_FIXTURE`). The DEMO101 starter in the regular U of T desk attempts to read public fictional pages through Steel (`LIVE_FIXTURE`).
+- The one-click demo uses bundled material (`LOCAL_FIXTURE`). The DEMO101 question in **Browse questions** attempts to read public fictional pages through Steel (`LIVE_FIXTURE`).
 - If those network fixtures are unavailable, the server falls back to bundled fictional data and changes the mode to `LOCAL_FIXTURE`.
 - Keychain passwords are encrypted on the server; they are never sent to the language model.
 - Quercus/Piazza still need a saved keychain account, and UTORMFA cannot be completed automatically.
