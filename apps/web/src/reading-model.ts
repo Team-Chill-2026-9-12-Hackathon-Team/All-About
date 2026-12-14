@@ -43,6 +43,6 @@ export function readingModel(answer: AnswerBundle) {
     return !facts.some(other => other.field === fact.field && other !== fact &&
       other.text.trim().startsWith(stem + ' through '));
   });
-  const initialId = change?.current.evidenceIds[0] ?? distinct[0]?.evidenceIds[0] ?? answer.evidence[0]?.id;
+  const initialId = change?.current.evidenceIds[0] ?? distinct[0]?.evidenceIds[0] ?? answer.communityNotes[0]?.evidenceIds[0] ?? answer.evidence[0]?.id;
   return {change, facts: distinct, initialId};
 }

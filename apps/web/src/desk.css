@@ -273,3 +273,7 @@ summary::-webkit-details-marker {display:none}
   .intro h1 {font-size:66px;margin-bottom:32px}
   .landscape img {height:290px}
 }
+
+.code-link {padding:8px;text-decoration:none}
+.code-link:hover {text-decoration:underline}
+.intro [role=alert] {display:inline-block;background:var(--ground);padding:4px 8px}

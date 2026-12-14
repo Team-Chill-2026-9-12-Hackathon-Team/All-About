@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:showcase": "tsc --noEmit && vite build --mode showcase --outDir dist-showcase",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test --experimental-strip-types tests/*.test.mjs"
+    "test": "node --import tsx --test tests/*.test.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

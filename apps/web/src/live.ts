@@ -124,6 +124,7 @@ interface CollectionAttempt {
 }
 
 export interface LiveRun {
+  demoFiles?: {documents: Record<string,string>; calendar: string | null};
   id: string;
   question: string;
   createdAt: number;

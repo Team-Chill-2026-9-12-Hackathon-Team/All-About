@@ -10,7 +10,11 @@ import type {Institution} from './search-architecture';
 import {VaultDrawer} from './VaultDrawer';
 import {Reading} from './Reading';
 import {Research} from './Research';
+import {usePublicDemo, sampleQuestions} from './public-demo';
 import './desk.css';
+
+const showcase = import.meta.env.MODE === 'showcase';
+const useResearch: (onSettled:(run:LiveRun)=>void, school:Institution) => ReturnType<typeof useLiveRun> = showcase ? usePublicDemo : useLiveRun;
 
 const schools = {uoft: 'University of Toronto', waterloo: 'University of Waterloo'};
 const demo = 'Did the DEMO101 A2 deadline change?';
@@ -32,7 +36,7 @@ const examples = {
 
 function Panorama({school}: {school: Institution}) {
   return <div className="landscape" aria-hidden="true">
-    {(['uoft', 'waterloo'] as const).map(id =>
+    {(showcase ? ['uoft'] as const : ['uoft', 'waterloo'] as const).map(id =>
       <img key={id} className={school === id ? 'shown' : ''} src={'/' + id + '.webp'}
         alt="" fetchPriority={school === id ? 'high' : 'low'}/>
     )}
@@ -63,7 +67,7 @@ function Question({value, onChange, onAsk, followUp = false}: {
     <form className="ask" onSubmit={e => {e.preventDefault(); onAsk(value);}} role="search">
       <Search className="glass" aria-hidden="true"/>
       <textarea ref={area} aria-label={followUp ? 'Ask a follow-up' : 'Ask a question'} rows={1} maxLength={2000}
-        placeholder={followUp ? 'Ask a follow-up…' : 'Courses, deadlines, events…'}
+        placeholder={showcase ? 'Ask about DEMO101 A2…' : followUp ? 'Ask a follow-up…' : 'Courses, deadlines, events…'}
         value={value} onChange={e => onChange(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -98,7 +102,7 @@ function Desk() {
       return [item, ...rows.filter(r => r.id !== item.id)].slice(0,40);
     });
   }
-  const live = useLiveRun(persist, school);
+  const live = useResearch(persist, school);
   const {run} = live;
   const active = !!run && !isTerminal(run.status);
   const canFollowUp = run?.mode === 'LIVE_WEB';
@@ -160,7 +164,7 @@ function Desk() {
     if (!question.trim() || active || submitting.current) return;
     submitting.current = true;
     setPanel(null);
-    setInput('');
+    if (!showcase) setInput('');
     demoUrl(localDemo);
     window.scrollTo(0,0);
     try {await live.start(question, {localDemo, parentRunId});}
@@ -207,7 +211,7 @@ function Desk() {
           <span>AllAbout <i>Campus</i></span>
         </button>
         <nav aria-label="Desk">
-          <div className="anchor" data-popover="">
+          {showcase ? <a className="code-link" href="https://github.com/Team-Chill-2026-9-12-Hackathon-Team/All-About/tree/steel-demo-reliability" target="_blank" rel="noreferrer">GitHub</a> : <div className="anchor" data-popover="">
             <button className="school" aria-label="Choose university" aria-expanded={panel === 'school'}
               onClick={() => setPanel(panel === 'school' ? null : 'school')}>
               <span>{schools[school]}</span><b>{school === 'uoft' ? 'U of T' : 'Waterloo'}</b><ChevronDown size={16}/>
@@ -221,7 +225,7 @@ function Desk() {
                 {schools[item]} {item === school && <Check size={17}/>}
               </button>)}
             </div>}
-          </div>
+          </div>}
           <button className="history-link" aria-label="History" onClick={() => {setPanel('history');setSearch('');}}>
             <History size={19}/><span>History</span>
           </button>
@@ -229,7 +233,7 @@ function Desk() {
             <button className="icon-button" aria-label="Settings" ref={settingsButton} aria-expanded={panel === 'settings'}
               onClick={() => setPanel(panel === 'settings' ? null : 'settings')}><SlidersHorizontal size={19}/></button>
             {panel === 'settings' && <div className="popover settings">
-              <button onClick={() => setPanel('vault')}><KeyRound size={17}/>Keychain</button>
+              {!showcase && <button onClick={() => setPanel('vault')}><KeyRound size={17}/>Keychain</button>}
               <label>Motion
                 <select aria-label="Motion" value={prefs.motion}
                   onChange={e => setPrefs({...prefs,motion:e.target.value as typeof prefs.motion})}>
@@ -256,7 +260,7 @@ function Desk() {
                 Browse questions <ChevronDown size={16}/>
               </button>
               {panel === 'examples' && <div className="popover examples">
-                {examples[school].map(q => <button key={q} onClick={() => void start(q)}>{q}<ArrowUpRight size={16}/></button>)}
+                {(showcase ? sampleQuestions : examples[school]).map(q => <button key={q} onClick={() => void start(q, showcase && q === demo)}>{q}<ArrowUpRight size={16}/></button>)}
               </div>}
             </div>
           </div>
@@ -268,8 +272,8 @@ function Desk() {
           {live.transportError && live.transportError !== run.error?.message && <p role="alert">{live.transportError}</p>}
           {run.answer ? <>
             <Reading run={run} answer={run.answer}/>
-            <div className="follow-up"><Question value={input} onChange={setInput} followUp={canFollowUp}
-              onAsk={q => void start(q, false, canFollowUp ? run.id : undefined)}/></div>
+            {!showcase && <div className="follow-up"><Question value={input} onChange={setInput} followUp={canFollowUp}
+              onAsk={q => void start(q, false, canFollowUp ? run.id : undefined)}/></div>}
           </> : <Research run={run} live={live}
             retry={() => void start(run.question,run.mode === 'LOCAL_FIXTURE')}
             sample={() => { if (school === 'uoft') void start(demo,true); else window.location.assign('/?demo=deadline'); }}/>}
@@ -298,7 +302,7 @@ function Desk() {
           {undo}
         </div>
       </dialog>
-      {panel === 'vault' && <VaultDrawer open onClose={() => {setPanel(null);settingsButton.current?.focus();}}/>}
+      {!showcase && panel === 'vault' && <VaultDrawer open onClose={() => {setPanel(null);settingsButton.current?.focus();}}/>}
       {panel !== 'history' && undo}
     </div>
   );

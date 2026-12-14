@@ -41,19 +41,28 @@ function PrintedDate({value}: {value: AnswerBundle['keyDates'][number]['value']}
   return <>{date}{time && <span> {time}</span>}</>;
 }
 
-function Document({answer, selected, onSelect}: {
+function Document({answer, selected, onSelect, documents}: {
+  documents?: Record<string,string>;
   answer: AnswerBundle; selected: string | undefined; onSelect: (id: string) => void;
 }) {
   const page = useRef<HTMLElement>(null);
   const selectedQuote = answer.evidence.find(q => q.id === selected);
   const index = Math.max(0, answer.sources.findIndex(s => s.id === (selectedQuote?.snapshotId ?? selected)));
   const source = answer.sources[index];
-  const link = source && sourceHref(source, answer.mode);
+  const bundled = documents?.[source?.id];
+  const [file, setFile] = useState<{id:string; url:string}>();
+  useEffect(() => {
+    if (!bundled) return;
+    const url = URL.createObjectURL(new Blob([source.title + '\n\n' + bundled], {type:'text/plain;charset=utf-8'}));
+    setFile({id:source.id,url});
+    return () => URL.revokeObjectURL(url);
+  }, [bundled, source?.id, source?.title]);
+  const link = documents ? (file?.id === source?.id ? file?.url : undefined) : source && sourceHref(source, answer.mode);
   const quotes = answer.evidence.filter(q => q.snapshotId === source?.id);
   const [original, setOriginal] = useState<{id: string; text: string}>();
   const local = answer.mode === 'LOCAL_FIXTURE';
   useEffect(() => {
-    if (!local || !link || !source) return;
+    if (documents || !local || !link || !source) return;
     const controller = new AbortController();
     fetch(link, {signal: controller.signal}).then(async response => {
       if (!response.ok || !response.headers.get('content-type')?.startsWith('text/plain')) return;
@@ -61,7 +70,7 @@ function Document({answer, selected, onSelect}: {
       if (!controller.signal.aborted && text) setOriginal({id: source.id, text});
     }).catch(() => { /* Fall back to captured excerpts. */ });
     return () => controller.abort();
-  }, [source?.id, link, local]);
+  }, [source?.id, link, local, documents]);
   useEffect(() => {
     const container = page.current;
     const mark = container?.querySelector('mark');
@@ -73,7 +82,7 @@ function Document({answer, selected, onSelect}: {
     }
   }, [selected, original]);
   if (!source) return null;
-  const text = source.id === original?.id ? original?.text : undefined;
+  const text = bundled ?? (source.id === original?.id ? original?.text : undefined);
   const quote = selectedQuote?.quote ?? quotes[0]?.quote;
   const offset = text && quote ? text.indexOf(quote) : -1;
   const turn = (by: number) => onSelect(answer.sources[(index + by + answer.sources.length) % answer.sources.length].id);
@@ -132,7 +141,7 @@ export function Reading({run, answer}: {run: LiveRun; answer: AnswerBundle}) {
   return (
     <div className="reading reveal">
       <article className="response">
-        {answer.mode !== 'LIVE_WEB' && <p className="origin">{fullMode[answer.mode]}</p>}
+        {answer.mode !== 'LIVE_WEB' && <p className="origin">{run.demoFiles ? 'DEMO101 · Fictional course' : fullMode[answer.mode]}</p>}
         <h1>{run.question}</h1>
         {change && (
           <div className="change">
@@ -154,7 +163,7 @@ export function Reading({run, answer}: {run: LiveRun; answer: AnswerBundle}) {
           {answer.communityNotes.map((note,i) => <p key={i} className="opinion">A student wrote “{note.text}” {cite(note.evidenceIds[0])}</p>)}
           {answer.unknowns.map((gap,i) => <p key={i} className="unknown">{gap.startsWith('The checked sources did not provide late penalty')
             ? 'The course materials don’t specify a late penalty.' : gap}</p>)}
-          {confirmed.length > 0 && <a className="calendar" href={'/api/runs/' + encodeURIComponent(answer.runId) + '/calendar.ics'} download>
+          {confirmed.length > 0 && <a className="calendar" href={run.demoFiles?.calendar ?? '/api/runs/' + encodeURIComponent(answer.runId) + '/calendar.ics'} download={run.demoFiles ? 'DEMO101-A2.ics' : true}>
             <CalendarPlus size={18}/> {confirmed.length === 1 ? 'Add to calendar' : 'Download confirmed dates'}
           </a>}
           {courseUrl && <a className="calendar" href={courseUrl} target="_blank" rel="noreferrer">Open Quercus <ArrowUpRight size={16}/></a>}
@@ -162,7 +171,7 @@ export function Reading({run, answer}: {run: LiveRun; answer: AnswerBundle}) {
         <Verification run={run}/>
       </article>
       {answer.sources.length > 0 && <aside className="source-reader" aria-label="Evidence workspace" ref={paper} aria-live="polite">
-        <Document answer={answer} selected={selected} onSelect={setSelected}/>
+        <Document documents={run.demoFiles?.documents} answer={answer} selected={selected} onSelect={setSelected}/>
       </aside>}
     </div>
   );
