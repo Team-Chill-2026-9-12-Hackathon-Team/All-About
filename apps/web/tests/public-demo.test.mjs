@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readingModel} from '../src/reading-model.ts';
 import {publicDemo, sampleQuestions} from '../src/public-demo.ts';
 
 const run = q => publicDemo(q, 'public-demo-test', Date.now());
@@ -19,6 +20,7 @@ test('the other prompts separate unsupported penalties, submissions and opinions
   assert.equal(format.answer.requirements[0].text, 'Submit one PDF.');
   assert.match(late.answer.unknowns[0], /late penalty/);
   assert.equal(late.answer.communityNotes.length, 0);
+  assert.match(readingModel(late.answer).initialId, /:demo101-syllabus$/);
   assert.equal(student.answer.communityNotes.length, 1);
   for (const r of [format, late, student]) assert.equal(r.demoFiles.calendar, null);
 });
