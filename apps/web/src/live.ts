@@ -61,6 +61,7 @@ export interface PublicSource {
 }
 
 export interface AnswerClaim {
+  dateValue?: DateValue;
   id: string;
   field: string;
   text: string;
@@ -116,7 +117,7 @@ interface CollectionAttempt {
   mode: RunMode;
   startedAt: string;
   finishedAt: string;
-  outcome: 'captured' | 'no_pages' | 'collector_error' | 'cancelled';
+  outcome: 'captured' | 'no_pages' | 'not_configured' | 'collector_error' | 'cancelled';
   sourceIds: string[];
   failures: { sourceId: string; code: string }[];
   cleanup: 'released' | 'not_created' | 'release_failed' | null;
@@ -226,7 +227,7 @@ function queryTerm(query: string, kind: ReturnType<typeof detectSearch>['kind'],
   return termDependent ? currentAcademicTerm() : null;
 }
 
-export function buildQueryInput(question: string, parentRunId?: string, institution: Institution = 'uoft') {
+export function buildQueryInput(question: string, parentRunId?: string, institution: Institution = 'uoft', localDemo = false) {
   const query = question.trim().slice(0, 2000);
   const plan = detectSearch(query, institution);
   const fixture = plan.sourceIds.some((id) => id.startsWith('demo101-'));
@@ -240,7 +241,7 @@ export function buildQueryInput(question: string, parentRunId?: string, institut
       section: null as string | null,
       entity: plan.entity,
     },
-    mode: (fixture ? 'LIVE_FIXTURE' : 'LIVE_WEB') as RunMode,
+    mode: (fixture ? (localDemo ? 'LOCAL_FIXTURE' : 'LIVE_FIXTURE') : 'LIVE_WEB') as RunMode,
     sourceIds: plan.sourceIds,
     ...(parentRunId ? { parentRunId } : {}),
   };
@@ -354,8 +355,8 @@ export interface LiveController {
   run: LiveRun | null;
   executionUnavailable: boolean;
   transportError: string | null;
-  start: (question: string, options?: { parentRunId?: string }) => Promise<void>;
-  cancel: () => Promise<void>;
+  start: (question: string, options?: { parentRunId?: string; localDemo?: boolean }) => Promise<void>;
+  cancel: () => Promise<boolean>;
   clarify: (answer: string) => Promise<void>;
   restore: (item: { id: string; question: string; createdAt: number; mode?: string; status?: string }) => Promise<void>;
   reset: () => void;
@@ -500,7 +501,9 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
         case 'viewer_closed': {
           next.viewerClosed = true;
           next.viewerReason = String(env.payload.reason ?? 'released');
-          next.viewerState = env.payload.reason === 'failed' ? 'cleanup_failed' : 'closed';
+          next.viewerUrl = null;
+          next.viewerState = env.payload.reason === 'failed' ? 'cleanup_failed'
+            : env.payload.reason === 'unavailable' ? 'unavailable' : 'closed';
           break;
         }
         case 'clarification_needed': {
@@ -661,7 +664,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
   );
 
   const start = useCallback(
-    async (question: string, options?: { parentRunId?: string }) => {
+    async (question: string, options?: { parentRunId?: string; localDemo?: boolean }) => {
       if (!question.trim()) return;
       const previousId = activeIdRef.current;
       if (previousId) {
@@ -680,7 +683,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
 
       const createdAt = Date.now();
       const trimmed = question.trim().slice(0, 2000);
-      const queryInput = buildQueryInput(trimmed, options?.parentRunId, institution);
+      const queryInput = buildQueryInput(trimmed, options?.parentRunId, institution, options?.localDemo);
       const seed = detectActivities(detectSearch(trimmed, institution), SOURCE_LABEL);
       setRun({
         id: 'detecting',
@@ -708,24 +711,13 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(queryInput),
         });
-        if (res.status === 503) {
-          setExecutionUnavailable(true);
-          setTransportError('Run execution is not configured on the server.');
-          return;
-        }
-        if (res.status === 409) {
-          setTransportError('Another run is still active. Stop it before asking again.');
-          return;
-        }
         if (res.status !== 202) {
           const payload = await res.json().catch(() => null) as {error?: {message?: string}} | null;
-          const message = payload?.error?.message
+          if (res.status === 503) setExecutionUnavailable(true);
+          throw new Error(payload?.error?.message
             ?? (res.status === 500
               ? 'Campus server is unavailable. Restart with npm run dev, then open http://127.0.0.1:5174.'
-              : `Server rejected the run (HTTP ${res.status}).`);
-          setTransportError(message);
-          setRun((prev) => prev ? {...prev, status: 'failed', error: {code: 'RUN_CREATE_FAILED', message}} : prev);
-          return;
+              : `Server rejected the run (HTTP ${res.status}).`));
         }
         const body = (await res.json()) as { runId: string; eventsUrl: string };
         activeIdRef.current = body.runId;
@@ -752,9 +744,10 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
         }));
         openStream(body.eventsUrl);
       } catch (err) {
-        setTransportError(
-          err instanceof Error ? err.message : 'Could not reach the backend.',
-        );
+        const message = err instanceof Error ? err.message : 'Could not reach the backend.';
+        setTransportError(message);
+        setRun((prev) => prev?.id === 'detecting'
+          ? {...prev, status: 'failed', error: {code: 'RUN_CREATE_FAILED', message}} : prev);
       }
     },
     [closeStream, institution, openStream],
@@ -762,7 +755,7 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
 
   const cancel = useCallback(async () => {
     const id = activeIdRef.current;
-    if (!id) return;
+    if (!id) return false;
     setRun((prev) => (prev ? { ...prev, status: 'cancelling' } : prev));
     try {
       const response = await fetch(`/api/runs/${id}/cancel`, { method: 'POST' });
@@ -780,7 +773,10 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
           cleanup: string | null;
           collectionAttempts?: CollectionAttempt[];
         };
-        if (snapshot.cleanup !== null) {
+        if (snapshot.cleanup === 'release_failed') {
+          throw new Error('The task stopped, but Steel could not confirm release. Check the session in Steel.');
+        }
+        if (snapshot.cleanup === 'released' || snapshot.cleanup === 'not_created') {
           cleanupConfirmed = true;
           break;
         }
@@ -792,9 +788,11 @@ export function useLiveRun(onSettled?: (run: LiveRun) => void, institution: Inst
       }
       closeStream();
       activeIdRef.current = null;
+      return true;
     } catch (error) {
-      setTransportError(error instanceof Error ? error.message : 'Could not confirm cancellation.');
       await reconcile(id);
+      setTransportError(error instanceof Error ? error.message : 'Could not confirm cancellation.');
+      return false;
     }
   }, [closeStream, reconcile]);
 

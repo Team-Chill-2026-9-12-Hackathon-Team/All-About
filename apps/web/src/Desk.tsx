@@ -2,12 +2,12 @@ import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {
   ArrowRight, ArrowUp, ArrowUpRight, BellRing, BookOpen, CalendarDays, Check, ChevronDown,
-  ExternalLink, Eye, EyeOff, Globe, History, KeyRound, LoaderCircle, Mail, MessageSquare, Monitor, Smartphone,
+  ExternalLink, Globe, History, KeyRound, LoaderCircle, MessageSquare, Monitor,
   LayoutGrid, Plus, RotateCcw, Search, SlidersHorizontal, Square, Trash2, X,
 } from 'lucide-react';
 import {HISTORY_KEY, SETTINGS_KEY, readHistory, readPreferences, type HistoryItem, type Preferences} from './history';
 import {
-  classifyQuestion, detectSearch, hostOf, isTerminal, presentationState, SOURCE_META, statusLabel, useLiveRun,
+  classifyQuestion, currentAcademicTerm, detectSearch, hostOf, isTerminal, presentationState, SOURCE_META, statusLabel, useLiveRun,
   type AnswerBundle, type Evidence, type LiveRun,
 } from './live';
 import { coverageSite } from './coverage-catalog.ts';
@@ -30,6 +30,8 @@ const waterlooStarterQuestions = [
 ];
 
 const FIELD_LABEL: Record<string, string> = {
+  deadline: 'Deadline',
+  submission_format: 'Submission format',
   requirements: 'Requirement',
   eligibility: 'Who it applies to',
   event_date: 'Date',
@@ -86,7 +88,7 @@ function compactFacts(answer: AnswerBundle): ClaimRow[] {
   const seen = new Set<string>();
   const rows: ClaimRow[] = [];
   const rank = (field: string) =>
-    ['event_date', 'requirements', 'location', 'eligibility', 'event_time', 'organizer', 'event_description'].indexOf(field);
+    ['deadline', 'event_date', 'requirements', 'submission_format', 'location', 'eligibility', 'event_time', 'organizer', 'event_description'].indexOf(field);
   const sorted = [...claims].sort((a, b) => {
     const left = rank(a.field);
     const right = rank(b.field);
@@ -94,7 +96,7 @@ function compactFacts(answer: AnswerBundle): ClaimRow[] {
   });
   for (const claim of sorted) {
     if (claim.status === 'unknown' || claim.status === 'superseded' || claim.status === 'conflict' || claim.field === 'community_note') continue;
-    if (claim.text.length < 28 || /visible link|https?:\/\//i.test(claim.text) || /^ca\//i.test(claim.text)) continue;
+    if ((claim.text.length < 28 && !['deadline', 'submission_format'].includes(claim.field)) || /visible link|https?:\/\//i.test(claim.text) || /^ca\//i.test(claim.text)) continue;
     if (claim.field === 'event_description' && rows.some((row) => row.field === 'event_description')) continue;
     const key = `${claim.field}:${claim.text.slice(0, 80)}`;
     if (seen.has(key)) continue;
@@ -193,23 +195,29 @@ function citationGroups(answer: AnswerBundle) {
   const groups = new Map<string, {title: string; url: string; quotes: Evidence[]}>();
   for (const item of answer.evidence) {
     const source = answer.sources.find((page) => page.id === item.snapshotId);
-    const url = source?.url ?? item.authority;
+    const url = answer.mode === 'LOCAL_FIXTURE' && source
+      ? '/api/demo101/' + encodeURIComponent(source.sourceId) : source?.url ?? item.authority;
     const current = groups.get(url) ?? {
       title: source?.title ?? item.authority,
       url,
       quotes: [],
     };
-    if (current.quotes.length < 2) current.quotes.push(item);
+    current.quotes.push(item);
     groups.set(url, current);
-    if (groups.size >= 3 && current.quotes.length >= 2) {
-      /* keep gathering only for existing groups */
-    }
   }
-  return [...groups.values()].slice(0, 3);
+  return [...groups.values()];
 }
 
 function formatDateValue(value: AnswerBundle['keyDates'][number]['value']): string {
-  if (value.precision === 'instant') return `${value.iso} (${value.timezone})`;
+  if (value.precision === 'instant') {
+    // Keep the time printed on the source, even on a reviewer's laptop in another zone.
+    const wallTime = new Date(value.iso.slice(0, 19) + 'Z');
+    if (Number.isNaN(wallTime.getTime())) return value.iso;
+    const text = wallTime.toLocaleString('en-US', {
+      timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    });
+    return `${text} ${value.timezone}`;
+  }
   if (value.precision === 'date') return value.timezone ? `${value.date} (${value.timezone})` : value.date;
   return value.raw;
 }
@@ -255,7 +263,9 @@ function AnswerView({
 }) {
   const facts = compactFacts(answer);
   const pages = [...new Set(answer.sources.map((source) => source.url))];
-  const gaps = answer.unknowns.slice(0, 2);
+  const gaps = answer.unknowns.slice(0, 2).map(gap =>
+    gap.startsWith('The checked sources did not provide late penalty')
+      ? 'The course materials do not specify a late penalty.' : gap);
   const kind = classifyQuestion(question);
   const lead = clip(
     facts[0]?.text ?? answer.summary[0]?.text ?? (
@@ -268,6 +278,9 @@ function AnswerView({
   const groups = citationGroups(answer);
   const primaryEvidence = answer.evidence.find((item) => item.id === facts[0]?.evidenceIds[0]) ?? answer.evidence[0];
   const followUps = followUpsFor(question);
+  const update = answer.conflicts.find(item => item.resolution === 'explicit_update' && item.field === 'deadline');
+  const revised = answer.keyDates.find(item => item.claimId === update?.selectedClaimId && item.status === 'confirmed');
+  const earlier = answer.claims.find(claim => update?.claimIds.includes(claim.id) && claim.status === 'superseded' && claim.dateValue);
   return (
     <div className="answer answer-card">
       <div className="answer-hero-head">
@@ -281,7 +294,7 @@ function AnswerView({
       <section className="answer-summary" aria-label="Key finding">
         <p className="answer-kicker">Key finding</p>
         <p className="answer-lead"><HighlightText text={lead} /></p>
-        {facts[0]?.evidenceIds.slice(0, 1).map((id) => (
+        {!(revised && earlier?.dateValue) && facts[0]?.evidenceIds.slice(0, 1).map((id) => (
           <span key={id} className="inline-source">View original wording <Cite answer={answer} id={id} onCite={onCite} /></span>
         ))}
         {/syllabus|course outline/i.test(question) && courseUrl && (
@@ -306,7 +319,19 @@ function AnswerView({
           </ul>
         </section>
       )}
-      {answer.keyDates[0] && facts[0]?.field !== 'event_date' && (
+      {revised && earlier?.dateValue ? (
+        <section className="deadline-update" aria-label="Deadline change">
+          <div><small>Original deadline</small><s>{formatDateValue(earlier.dateValue)}</s>
+            <Cite answer={answer} id={earlier.evidenceIds[0]} onCite={onCite} />
+          </div>
+          <div><small>Confirmed extension</small><strong>{formatDateValue(revised.value)}</strong>
+            <Cite answer={answer} id={revised.evidenceIds[0]} onCite={onCite} />
+          </div>
+          <a href={`/api/runs/${encodeURIComponent(answer.runId)}/calendar.ics`} download>
+            <CalendarDays size={14} /> Download calendar file
+          </a>
+        </section>
+      ) : answer.keyDates[0]?.status === 'confirmed' && facts[0]?.field !== 'event_date' && (
         <p className="fact-date">
           <b>{answer.keyDates[0].label}</b> {formatDateValue(answer.keyDates[0].value)}
         </p>
@@ -319,12 +344,14 @@ function AnswerView({
           ))}
         </div>
       )}
+      {answer.mode === 'LIVE_WEB' && (
       <section className="next-steps" aria-label="Next steps">
         <p className="answer-kicker">Next step</p>
         <div className="follow-ups">
           {followUps.map((question) => <button key={question} type="button" className="starter" onClick={() => onFollowUp(question)}>{question}</button>)}
         </div>
       </section>
+      )}
       <section className="evidence-map" aria-label="Evidence map">
         <div className="evidence-map-head"><p className="answer-kicker">Evidence map</p><small>{pages.length} page{pages.length === 1 ? '' : 's'} checked</small></div>
         {facts.slice(0, 4).map((fact) => {
@@ -354,7 +381,9 @@ function AnswerView({
           {groups.map((group) => (
             <article key={group.url} className="citation-group">
               <strong>{group.title}</strong>
-              <small>{group.url}</small>
+              {answer.mode === 'LOCAL_FIXTURE'
+                ? <a href={group.url} target="_blank" rel="noreferrer">Read full demo document</a>
+                : <small>{group.url}</small>}
               {group.quotes.map((item) => (
                 <blockquote key={item.id} id={`source-${item.id}`} className={expanded === item.id ? 'selected' : ''}>
                   {clip(item.quote, 220)}
@@ -370,20 +399,21 @@ function AnswerView({
 
 function connectionLabel(run: LiveRun | null): {text: string; online: boolean} {
   if (!run) return {text: 'Waiting', online: false};
+  if (run.viewerState === 'cleanup_failed') return {text: 'Release unconfirmed', online: false};
   if (run.executionKind === 'local_fixture') return {text: 'Local demo data', online: false};
   if (run.viewerState === 'ready') return {text: 'Online', online: true};
   if (run.viewerState === 'closed') return {text: 'Viewer released', online: false};
-  if (run.viewerState === 'cleanup_failed') return {text: 'Viewer release failed', online: false};
   if (!isTerminal(run.status)) return {text: 'Connecting', online: false};
   return {text: 'Viewer unavailable', online: false};
 }
 
 function viewerDetail(run: LiveRun | null): string {
   if (!run) return 'Waiting for a task';
-  if (run.executionKind === 'local_fixture') return 'No viewer · local fixture';
+  if (run.viewerState === 'cleanup_failed') return 'Check session status in Steel';
+  if (run.executionKind === 'local_fixture' && run.viewerState === 'closed') return 'Steel released · local demo data';
+  if (run.executionKind === 'local_fixture') return 'No active viewer · local fixture';
   if (run.viewerState === 'ready') return 'Read-only Steel session';
   if (run.viewerState === 'closed') return 'Viewer closed after cleanup';
-  if (run.viewerState === 'cleanup_failed') return 'Viewer release failed · manual cleanup required';
   return 'Viewer not created';
 }
 
@@ -397,7 +427,8 @@ function EvidenceWorkspace({run, selectedEvidenceId}: {run: LiveRun; selectedEvi
   const activityPages = run.activities
     .filter((item) => item.url && (item.title === 'Opening your enrolled course' || item.title === 'Opening the course syllabus'))
     .map((item) => item.url as string);
-  const originalPages = [...new Set([source.url, ...activityPages])];
+  const originalPages = answer.mode === 'LOCAL_FIXTURE'
+    ? ['/api/demo101/' + encodeURIComponent(source.sourceId)] : [...new Set([source.url, ...activityPages])];
   return (
     <article className="evidence-workspace" aria-label="Evidence workspace">
       <div className="evidence-kicker"><span>Evidence receipt</span><b>{source.contentMode}</b></div>
@@ -405,7 +436,7 @@ function EvidenceWorkspace({run, selectedEvidenceId}: {run: LiveRun; selectedEvi
       <div className="original-page-actions">
         {originalPages.map((url, index) => (
           <a key={url} href={url} target="_blank" rel="noreferrer">
-            <ExternalLink size={15} /> {index === 0 ? 'Open original page' : 'Open Quercus course'}
+            <ExternalLink size={15} /> {answer.mode === 'LOCAL_FIXTURE' ? 'Read full demo document' : index === 0 ? 'Open original page' : 'Open Quercus course'}
           </a>
         ))}
       </div>
@@ -426,7 +457,7 @@ function EvidenceWorkspace({run, selectedEvidenceId}: {run: LiveRun; selectedEvi
   );
 }
 
-function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {institution?: Institution; onReturnToLanding?: () => void; onBackToTools?: () => void} = {}) {
+function Workspace({institution = 'uoft', launchDemo = false, onReturnToLanding, onBackToTools}: {institution?: Institution; launchDemo?: boolean; onReturnToLanding?: () => void; onBackToTools?: () => void} = {}) {
   const [input, setInput] = useState('');
   const [history, setHistory] = useState(readHistory);
   const [prefs, setPrefs] = useState(readPreferences);
@@ -462,6 +493,12 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
   };
 
   const live = useLiveRun(persist, institution);
+  const demoStarted = useRef(false);
+  useEffect(() => {
+    if (!launchDemo || demoStarted.current) return;
+    demoStarted.current = true;
+    void live.start(uoftStarterQuestions[0].question, {localDemo: true});
+  }, [launchDemo, live.start]);
   const run = live.run;
   const active = !!run && !isTerminal(run.status);
   const connection = connectionLabel(run);
@@ -583,11 +620,11 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
     setVaultOpen(false);
     setClarifyText('');
     chat.current?.scrollTo({top: 0});
-    await live.start(question, options);
+    await live.start(question, {...options, localDemo: launchDemo});
   };
 
   const reset = async () => {
-    if (active) await live.cancel();
+    if (active && !(await live.cancel())) return false;
     live.reset();
     setInput('');
     setExpanded(null);
@@ -595,16 +632,15 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
     setDrawer(false);
     setAbout(false);
     setClarifyText('');
+    return true;
   };
 
   const returnToLanding = async () => {
-    await reset();
-    onReturnToLanding?.();
+    if (await reset()) onReturnToLanding?.();
   };
 
   const returnToTools = async () => {
-    await reset();
-    onBackToTools?.();
+    if (await reset()) onBackToTools?.();
   };
 
   const cite = (id: string) => {
@@ -614,7 +650,7 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
   };
 
   const restore = async (item: HistoryItem) => {
-    if (active) await live.cancel();
+    if (active && !(await live.cancel())) return;
     setInput('');
     setExpanded(null);
     setCitationsOpen(false);
@@ -649,12 +685,12 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
       <div className="landscape" aria-hidden="true" />
       <div className="background-wordmark" aria-hidden="true">ALLABOUT CAMPUS</div>
       <header className="app-header">
-        <button className="brand brand-button" aria-label="Return to sign in" onClick={() => void returnToLanding()}>
+        <button className="brand brand-button" aria-label="Return to campus selection" onClick={() => void returnToLanding()}>
           <span className="logo">a.</span>
           <strong>AllAbout <span>Campus</span></strong>
         </button>
         <div className="header-actions">
-          <span className="term">{institution === 'waterloo' ? 'Waterloo' : 'U of T'} · Fall 2026</span>
+          <span className="term">{institution === 'waterloo' ? 'Waterloo' : 'U of T'} · {run?.answer?.scope?.term ?? (run?.mode.endsWith('FIXTURE') ? 'Fall 2026' : currentAcademicTerm())}</span>
           <button className="mode-chip tools-mode" aria-label="Return to My tools" onClick={() => void returnToTools()}><LayoutGrid size={14} />My tools</button>
           <button
             className={`history-trigger ${vaultOpen ? 'is-active' : ''}`}
@@ -779,6 +815,9 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
                     </div>
                   </div>
                 </section>
+                {run.viewerState === 'cleanup_failed' && (
+                  <p role="alert" className="transport-error">Steel could not confirm release. Check the session in Steel.</p>
+                )}
                 {Boolean(run.collectionAttempts?.length) && (
                   <details className="collection-attempts">
                     <summary>How was this verified?</summary>
@@ -790,8 +829,8 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
                         <li key={`${attempt.mode}-${index}`}>
                           <strong>{attempt.mode}</strong>
                           <span> · {attempt.outcome.replaceAll('_', ' ')} · {Math.max(0, Date.parse(attempt.finishedAt) - Date.parse(attempt.startedAt))} ms</span>
-                          <p>Browser cleanup {attempt.cleanup?.replaceAll('_', ' ') ?? 'unconfirmed'}</p>
-                          {attempt.sourceIds.length > 0 && <p>Captured {attempt.sourceIds.join(', ')}</p>}
+                          <p>{attempt.cleanup === 'not_created' ? 'No browser session created' : attempt.cleanup === 'released' ? 'Steel session released' : 'Session release unconfirmed'}</p>
+                          {attempt.sourceIds.length > 0 && <p>Captured {attempt.sourceIds.map(id => SOURCE_META[id]?.label ?? id).join(', ')}</p>}
                           {attempt.failures.map((failure, failureIndex) => (
                             <p key={`${failure.sourceId}-${failureIndex}`}>{failure.sourceId} · {failure.code.replaceAll('_', ' ')}</p>
                           ))}
@@ -846,7 +885,7 @@ function Workspace({institution = 'uoft', onReturnToLanding, onBackToTools}: {in
                 }}
               />
               <div>
-                <span>{blueprint?.course ?? blueprint?.entity ?? 'Campus'} <span>·</span> {run?.mode ?? (input.toUpperCase().includes('DEMO101') ? 'LOCAL_FIXTURE' : 'LIVE_WEB')}</span>
+                <span>{blueprint?.course ?? blueprint?.entity ?? 'Campus'} <span>·</span> {run?.mode ?? (input.toUpperCase().includes('DEMO101') ? (launchDemo ? 'LOCAL_FIXTURE' : 'LIVE_FIXTURE') : 'LIVE_WEB')}</span>
                 {active ? (
                   <button className="send" type="button" aria-label="Stop task" onClick={() => void live.cancel()}><Square size={14} /></button>
                 ) : (
@@ -1064,7 +1103,7 @@ function CampusSetup({institution, onContinue, onLogout}: {institution: Institut
   return (
     <div className="setup-shell">
       <header className="setup-header">
-        <button className="auth-brand brand-button" aria-label="Return to sign in" onClick={onLogout}>
+        <button className="auth-brand brand-button" aria-label="Return to campus selection" onClick={onLogout}>
           <span className="logo">a.</span>
           <strong>AllAbout <span>Campus</span></strong>
         </button>
@@ -1104,96 +1143,25 @@ function CampusSetup({institution, onContinue, onLogout}: {institution: Institut
   );
 }
 
-type AuthMode = 'login' | 'create' | 'verify' | 'forgot';
-const SESSION_KEY = 'allabout-session-until';
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-
-function readRememberedSession(): boolean {
-  try {
-    return Number(localStorage.getItem(SESSION_KEY)) > Date.now();
-  } catch {
-    return false;
-  }
-}
-
-type AuthGateProps = {
-  forceLogin?: boolean;
-  onEnterDesk?: () => void;
-  onReturnToLanding?: () => void;
-};
-
-function AuthGate({forceLogin = false, onEnterDesk, onReturnToLanding}: AuthGateProps = {}) {
+function App() {
   const [institution, setInstitution] = useState<Institution>('uoft');
-  const [mode, setMode] = useState<AuthMode>('login');
-  const [showPassword, setShowPassword] = useState(false);
-  const [method, setMethod] = useState<'email' | 'phone'>('email');
-  const [loading, setLoading] = useState(false);
-  const [entering, setEntering] = useState(false);
-  const [keepSignedIn, setKeepSignedIn] = useState(true);
-  const [authenticated, setAuthenticated] = useState(() => !forceLogin && readRememberedSession());
-  const [features, setFeatures] = useState<string[] | null>(null);
-  const [notice, setNotice] = useState('');
-  const enter = (remember = keepSignedIn) => {
-    try {
-      if (remember) localStorage.setItem(SESSION_KEY, String(Date.now() + THIRTY_DAYS_MS));
-      else localStorage.removeItem(SESSION_KEY);
-    } catch {
-      /* private mode */
-    }
-    setEntering(true);
-    setTimeout(() => {
-      setEntering(false);
-      setAuthenticated(true);
-    }, 1250);
-  };
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (mode === 'create' || mode === 'forgot') {
-      setMode('verify');
-      setNotice(`A six-digit code was sent to your ${method === 'email' ? 'email address' : 'phone number'}.`);
-      return;
-    }
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      enter();
-    }, 650);
-  };
-  const verify = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      enter();
-    }, 650);
-  };
-  const logOut = () => {
-    try {
-      localStorage.removeItem(SESSION_KEY);
-    } catch {
-      /* private mode */
-    }
-    setAuthenticated(false);
-    setFeatures(null);
-    setMode('login');
-  };
-  if (authenticated && features) return <Workspace institution={institution} onReturnToLanding={logOut} onBackToTools={() => setFeatures(null)} />;
-  if (authenticated) return <CampusSetup institution={institution} onContinue={(selected) => { setFeatures(selected); onEnterDesk?.(); }} onLogout={logOut} />;
-  if (entering) {
-    return (
-      <div className="launch-screen" aria-label="Entering AllAbout Campus">
-        <div className="launch-orbit" />
-        <div className="launch-logo">a.</div>
-        <p>AllAbout <b>Campus</b></p>
-        <span>Opening your desk.</span>
-      </div>
-    );
+  const [screen, setScreen] = useState<'home' | 'tools' | 'desk' | 'demo'>(() =>
+    new URLSearchParams(window.location.search).get('demo') === 'deadline' ? 'demo' : 'home');
+  function navigate(next: 'home' | 'tools' | 'desk') {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('demo');
+    window.history.replaceState(null, '', url);
+    setScreen(next);
   }
-  const isVerify = mode === 'verify';
-  const isForgot = mode === 'forgot';
+  if (screen === 'demo' || screen === 'desk') {
+    return <Workspace institution={institution} launchDemo={screen === 'demo'}
+      onReturnToLanding={() => navigate('home')} onBackToTools={() => navigate('tools')} />;
+  }
+  if (screen === 'tools') {
+    return <CampusSetup institution={institution} onContinue={() => navigate('desk')} onLogout={() => navigate('home')} />;
+  }
   const schoolName = institution === 'waterloo' ? 'University of Waterloo' : 'University of Toronto';
   const schoolShortName = institution === 'waterloo' ? 'Waterloo' : 'U of T';
-  const emailPlaceholder = institution === 'waterloo' ? 'you@uwaterloo.ca' : 'you@utoronto.ca';
   return (
     <div className="auth-shell">
       <aside className="auth-aside">
@@ -1212,66 +1180,20 @@ function AuthGate({forceLogin = false, onEnterDesk, onReturnToLanding}: AuthGate
             <button type="button" className={institution === 'uoft' ? 'selected uoft' : ''} onClick={() => setInstitution('uoft')}>U of T</button>
             <button type="button" className={institution === 'waterloo' ? 'selected waterloo' : ''} onClick={() => setInstitution('waterloo')}>Waterloo</button>
           </div>
-          <h2>{isVerify ? 'Check your inbox' : isForgot ? 'Reset password' : mode === 'create' ? 'Create account' : 'Welcome'}</h2>
-          <p>
-            {isVerify
-              ? notice
-              : isForgot
-                ? 'We’ll send you a verification code.'
-                : mode === 'create'
-                  ? 'Choose email or phone to get started.'
-                  : `Enter your ${schoolShortName} research desk.`}
-          </p>
-          {isVerify ? (
-            <form onSubmit={verify}>
-              <label>Verification code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="• • • • • •" /></label>
-              <button className="primary-auth" disabled={loading}>{loading ? 'Verifying…' : 'Verify and continue'}<ArrowRight size={17} /></button>
-              <button type="button" className="text-auth" onClick={() => setNotice(`A new code was sent to your ${method === 'email' ? 'email address' : 'phone number'}.`)}>Send a new code</button>
-            </form>
-          ) : (
-            <form onSubmit={submit}>
-              {(mode === 'create' || isForgot) && (
-                <div className="method-switch">
-                  <button type="button" className={method === 'email' ? 'selected' : ''} onClick={() => setMethod('email')}><Mail size={15} />Email</button>
-                  <button type="button" className={method === 'phone' ? 'selected' : ''} onClick={() => setMethod('phone')}><Smartphone size={15} />Phone</button>
-                </div>
-              )}
-              <label>
-                {isForgot ? 'Email or phone' : mode === 'create' ? (method === 'email' ? 'Email address' : 'Phone number') : `${schoolShortName} email or username`}
-                <input required type={method === 'email' || mode === 'login' ? 'email' : 'tel'} autoComplete="username" placeholder={method === 'phone' ? '+1 416 555 0123' : emailPlaceholder} />
-              </label>
-              {!isForgot && (
-                <label>
-                  Password
-                  <div className="password-wrap">
-                    <input required minLength={8} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} placeholder="At least 8 characters" />
-                    <button type="button" aria-label="Show password" onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
-                  </div>
-                </label>
-              )}
-              {mode === 'login' && <button type="button" className="forgot" onClick={() => setMode('forgot')}>Forgot password?</button>}
-              <button className="primary-auth" disabled={loading}>
-                {loading ? 'Just a moment…' : isForgot ? 'Send verification code' : mode === 'create' ? 'Create account' : 'Sign in'}
-                <ArrowRight size={17} />
-              </button>
-            </form>
-          )}
-          {mode === 'login' && (
-            <label className="remember-session">
-              <input type="checkbox" checked={keepSignedIn} onChange={(e) => setKeepSignedIn(e.target.checked)} />
-              <span>Keep me signed in for 30 days</span>
-            </label>
-          )}
-          {mode === 'login' && <p className="auth-foot">New here? <button onClick={() => setMode('create')}>Create an account</button></p>}
-          {mode === 'create' && <p className="auth-foot">Already registered? <button onClick={() => setMode('login')}>Sign in</button></p>}
+          <h2>Choose your campus</h2>
+          <p>Find course requirements, dates and campus events. Open the original sources behind each answer.</p>
+          <button className="primary-auth" onClick={() => navigate('tools')}>
+            Open {schoolShortName} desk <ArrowRight size={17} />
+          </button>
+          <a className="sample-entry" href="?demo=deadline">
+            <span>Interactive demo · Fictional U of T course</span>
+            <strong>Did the assignment deadline change? <ArrowUpRight size={18} /></strong>
+            <small>Compare three documents. No account or API keys needed.</small>
+          </a>
         </section>
       </main>
     </div>
   );
-}
-
-function App() {
-  return <AuthGate />;
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

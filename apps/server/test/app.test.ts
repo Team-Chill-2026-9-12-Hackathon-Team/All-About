@@ -61,3 +61,18 @@ describe("local DEMO101 acceptance", () => {
     });
   });
 });
+
+describe("local demo documents", () => {
+  it("serves all original fictional documents as plain text and excludes other sources", async () => {
+    const app = buildApp();
+    apps.push(app);
+    for (const source of demo101Sources) {
+      const response = await app.inject({url: "/api/demo101/" + source.id});
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toMatch(/^text\/plain/);
+      expect(response.body).toContain(source.label);
+      expect(response.body).toContain("fictional demo");
+    }
+    expect((await app.inject({url: "/api/demo101/not-a-fixture"})).statusCode).toBe(404);
+  });
+});

@@ -218,3 +218,17 @@ html,body{height:100%;overflow:hidden}
 .collection-attempts summary{cursor:pointer;font-weight:600}
 .collection-attempts ol{padding-inline-start:22px}
 .collection-attempts li+li{margin-top:8px}
+
+.auth-main {overflow-y:auto}
+.sample-entry {display:grid;gap:8px;margin-top:32px;border-top:1px solid #bdcbd3;padding:24px 0 4px;text-decoration:none;color:#153b58}
+.sample-entry span {font-size:12px;letter-spacing:.04em;color:#416780}
+.sample-entry strong {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:18px;line-height:1.3}
+.sample-entry small {font-size:14px;line-height:1.45;color:#51697b}
+.sample-entry:hover strong {color:#006986;text-decoration:underline;text-underline-offset:4px}
+.sample-entry:focus-visible {outline:3px solid #087fa0;outline-offset:5px}
+.deadline-update {display:grid;gap:9px;margin:16px 0;padding:14px 16px;border-left:3px solid #14735c;background:#edf7f3;color:#133f37;font-size:14px}
+.deadline-update>div {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.deadline-update small {width:100%;color:#4d6863;font-weight:600}
+.deadline-update s {color:#5f6f71}
+.deadline-update a,.citation-group a {display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#155778;text-underline-offset:3px}
+.deadline-update a {width:fit-content;margin-top:4px}

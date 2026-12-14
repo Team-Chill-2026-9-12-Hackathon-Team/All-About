@@ -161,3 +161,20 @@ describe('fixed search architecture', () => {
     assert.equal(coverageForKind('event').some((site) => site.id === 'hart-house-events'), true);
   });
 });
+
+describe('one-click local demo', () => {
+  it('runs the sample without requesting a Steel session', () => {
+    const question = 'Did the DEMO101 A2 deadline change?';
+    const local = buildQueryInput(question, undefined, 'uoft', true);
+    assert.equal(local.mode, 'LOCAL_FIXTURE');
+    assert.equal(local.scope.term, 'Fall 2026');
+    assert.deepEqual(local.sourceIds, ['demo101-syllabus', 'demo101-announcement', 'demo101-student-discussion']);
+    assert.equal(buildQueryInput(question).mode, 'LIVE_FIXTURE');
+  });
+
+  it('never routes unrelated questions to the fictional dataset', () => {
+    const input = buildQueryInput('Who teaches CSC148 in Winter 2027?', undefined, 'uoft', true);
+    assert.equal(input.mode, 'LIVE_WEB');
+    assert.equal(input.scope.term, 'Winter 2027');
+  });
+});

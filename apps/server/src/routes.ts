@@ -13,6 +13,7 @@ import {
 } from "@allabout/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 
+import { demo101Snapshot, demo101Sources } from "./demo101-fixtures.js";
 import { answerToIcs } from "./calendar.js";
 import { inheritParentQuery } from "./follow-up.js";
 import {
@@ -102,6 +103,15 @@ export function registerRunRoutes(
   dependencies: RunRoutesDependencies,
 ): void {
   const { runStore, sources } = dependencies;
+  app.get<{ Params: { sourceId: string } }>("/api/demo101/:sourceId", async (request, reply) => {
+    const source = demo101Sources.find(item => item.id === request.params.sourceId);
+    const page = source && demo101Snapshot(source.id, "preview", new Date().toISOString());
+    if (!page) return sendError(reply, 404, "SOURCE_NOT_FOUND", "Unknown demo document.");
+    return reply.type("text/plain; charset=utf-8").send(
+      [page.title, "Published " + page.publishedAt, "", page.text].join("\n"),
+    );
+  });
+
   app.get("/api/sources", async () =>
     SourcesResponseSchema.parse(
       sources.map(({ id, label, kind, access }) => ({ id, label, kind, access })),

@@ -152,13 +152,14 @@ export function searchPhase(
 export function detectActivities(blueprint: SearchBlueprint, labels: Record<string, string> = {}) {
   return [
     {
-      seq: 1,
+      // Reserve positive sequence numbers for server events.
+      seq: -2,
       kind: 'plan' as const,
       title: `Detected ${blueprint.kind} question`,
       detail: blueprint.reason,
     },
     {
-      seq: 2,
+      seq: -1,
       kind: 'plan' as const,
       title: `Split into ${blueprint.sourceIds.length} panes`,
       detail: blueprint.sourceIds.map((id) => labels[id] ?? id).join(' · '),
