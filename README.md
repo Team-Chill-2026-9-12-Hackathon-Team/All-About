@@ -8,6 +8,14 @@ Built by Team Chill for the Battle of Schools Hackathon.
 
 ## Try the deadline demo
 
+[Open AllAbout Campus](https://allabout-campus.zsxzsx0423.chatgpt.site/) · [Jump to the deadline comparison](https://allabout-campus.zsxzsx0423.chatgpt.site/?demo=deadline)
+
+The public demo runs the evidence engine and answer validator in your browser using three fictional DEMO101 documents. Try the examples, inspect the citations and export the revised deadline. Questions stay in this browser. The demo does not use live university accounts, Steel or OpenAI.
+
+Build this edition with `npm run build:showcase --workspace allabout-web` after `npm ci`. Serve `apps/web/dist-showcase` as a static site at the domain root.
+
+### Run the full app locally
+
 After [starting the app](#run-locally), open the [one-click demo](http://127.0.0.1:5174/?demo=deadline). No university account, model key or Steel session is required. The server reads three bundled documents for a fictional course and runs the evidence engine on every request.
 
 The syllabus says September 18. A later instructor announcement extends the deadline to September 20. Click **Syllabus** and **Instructor announcement** to compare the documents. Open **Student discussion** for the separate account of last year. The calendar file includes only the confirmed date. The late penalty stays unknown.
